@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from .models import Projeto
+from .models import Projeto, Tarefa
 
 
 class GestaoAPITests(APITestCase):
@@ -27,6 +27,47 @@ class GestaoAPITests(APITestCase):
             previsao_termino=self.inicio + timedelta(days=30),
             orcamento=Decimal("1000.00"),
         )
+
+    def test_edicao_autenticada_de_projeto_e_tarefa(self):
+        url_projeto = reverse("projeto-detalhe", args=[self.projeto.pk])
+
+        resposta = self.client.patch(
+            url_projeto, {"gerente": "Nova gerente"}, format="json"
+        )
+        self.assertIn(resposta.status_code, (401, 403))
+
+        self.client.force_authenticate(user=self.usuario)
+
+        resposta = self.client.patch(
+            url_projeto, {"gerente": "Nova gerente"}, format="json"
+        )
+        self.assertEqual(resposta.status_code, 200, resposta.data)
+
+        self.projeto.refresh_from_db()
+        self.assertEqual(self.projeto.gerente, "Nova gerente")
+
+        tarefa = Tarefa.objects.create(
+            projeto=self.projeto,
+            titulo="Tarefa para testar edição",
+            descricao="",
+            linguagem="PYTHON",
+            estimativa_horas=4,
+            horas_registradas=0,
+            prioridade=2,
+            status="PENDING",
+            responsavel="Ricardo",
+            criacao=timezone.now(),
+        )
+
+        resposta = self.client.patch(
+            reverse("tarefa-detalhe", args=[tarefa.pk]),
+            {"status": "DOING"},
+            format="json",
+        )
+        self.assertEqual(resposta.status_code, 200, resposta.data)
+
+        tarefa.refresh_from_db()
+        self.assertEqual(tarefa.status, "DOING")
 
     def test_criacao_edicao_filtros_e_permissoes(self):
         dados_projeto = {
